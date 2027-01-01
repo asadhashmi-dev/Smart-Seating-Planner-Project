@@ -1,0 +1,11 @@
+g++ -O2 -fopenmp main.cpp -o planner.exe
+
+.\planner.exe
+.\planner.exe random_large_data --benchmark
+.\planner.exe random_large_data --schedules
+.\planner.exe random_large_data --scaling
+
+for small data:
+.\planner.exe --benchmark
+.\planner.exe --scaling
+.\planner.exe --schedules

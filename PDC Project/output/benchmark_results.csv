@@ -1,0 +1,2 @@
+slots,threads,sequential_seconds,parallel_seconds,speedup,efficiency_percent,identical,rule_violations,seated,unassigned
+480,4,0.9390,0.3980,2.36,59,yes,0,575427,0

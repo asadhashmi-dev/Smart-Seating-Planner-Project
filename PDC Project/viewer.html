@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Exam Seating Viewer</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 24px; background: #f4f6f8; color: #222; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p.sub { color: #555; margin: 0 0 18px; }
+  .bar { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 14px; margin-bottom: 18px; }
+  .bar label { font-weight: bold; margin-right: 8px; }
+  select, input[type="text"] { padding: 6px; font-size: 14px; }
+  .room { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 14px; margin-bottom: 18px; }
+  .room h2 { font-size: 17px; margin: 0 0 10px; }
+  table { border-collapse: separate; border-spacing: 5px; }
+  td { width: 96px; height: 46px; text-align: center; border-radius: 6px; font-size: 13px; }
+  td b { display: block; font-size: 14px; }
+  td small { color: #444; }
+  td.empty { background: #eceff1; color: #9aa5ad; border: 1px dashed #c3ccd2; }
+  td.found { outline: 3px solid #d32f2f; }
+  .legend span { display: inline-block; padding: 3px 10px; border-radius: 10px; margin: 0 6px 6px 0; font-size: 13px; }
+  #message { color: #555; }
+</style>
+</head>
+<body>
+
+<h1>Smart Exam Seating Planner</h1>
+<p class="sub">This page only displays the result. The seating itself is done by the C++ program with OpenMP in the terminal.</p>
+
+<div class="bar">
+  <label for="file">1. Choose output/seating_plan.csv</label>
+  <input type="file" id="file" accept=".csv">
+  <br><br>
+  <label for="slot">2. Slot</label>
+  <select id="slot" disabled><option>Choose the file first</option></select>
+  &nbsp;&nbsp;
+  <label for="search">Find roll number</label>
+  <input type="text" id="search" placeholder="CS7A-01">
+</div>
+
+<div id="legend" class="legend"></div>
+<p id="message">No file chosen yet. Run .\planner.exe first, then choose output/seating_plan.csv here. The file stays on this laptop, nothing is uploaded anywhere.</p>
+<div id="rooms"></div>
+
+<script>
+// One colour per semester, so it is easy to see that no two
+// neighbours share a colour.
+var colours = {
+  1: "#f8bbd0", 2: "#c5e1a5", 3: "#bbdefb", 4: "#ffe0b2",
+  5: "#c8e6c9", 6: "#d1c4e9", 7: "#ffccbc", 8: "#b2dfdb"
+};
+
+var rows = [];   // every seated student from the CSV
+
+// Step 1: read the file the user chose. The browser will not let a
+// page read folders on its own, which is why the file is chosen here.
+document.getElementById("file").addEventListener("change", function (event) {
+  var file = event.target.files[0];
+  if (!file) return;
+
+  var reader = new FileReader();
+  reader.onload = function () {
+    rows = parseCsv(reader.result);
+    if (rows.length === 0) {
+      document.getElementById("message").textContent =
+        "This file has no seating lines. Choose output/seating_plan.csv.";
+      return;
+    }
+    fillSlotList();
+    draw();
+  };
+  reader.readAsText(file);
+});
+
+// Step 2: turn CSV text into a list of objects, using the header
+// line for the names. This is the same idea as splitLine in main.cpp.
+function parseCsv(text) {
+  var lines = text.trim().split(/\r?\n/);
+  var headers = lines[0].split(",");
+  var result = [];
+
+  for (var i = 1; i < lines.length; i++) {
+    if (!lines[i].trim()) continue;
+    var parts = lines[i].split(",");
+    var row = {};
+    for (var j = 0; j < headers.length; j++) row[headers[j]] = parts[j];
+    if (row.roll_no) result.push(row);
+  }
+  return result;
+}
+
+function unique(values) {
+  return values.filter(function (v, i) { return values.indexOf(v) === i; });
+}
+
+function fillSlotList() {
+  var select = document.getElementById("slot");
+  select.innerHTML = "";
+  unique(rows.map(function (r) { return r.slot_id; })).forEach(function (slot) {
+    var first = rows.filter(function (r) { return r.slot_id === slot; })[0];
+    var option = document.createElement("option");
+    option.value = slot;
+    option.textContent = slot + "  (Day " + first.day + ", " + first.time + ")";
+    select.appendChild(option);
+  });
+  select.disabled = false;
+}
+
+document.getElementById("slot").addEventListener("change", draw);
+document.getElementById("search").addEventListener("input", draw);
+
+// Step 3: draw one table per room for the chosen slot.
+function draw() {
+  var slot = document.getElementById("slot").value;
+  var wanted = document.getElementById("search").value.trim().toUpperCase();
+  var inSlot = rows.filter(function (r) { return r.slot_id === slot; });
+  var box = document.getElementById("rooms");
+  box.innerHTML = "";
+
+  document.getElementById("message").textContent =
+    inSlot.length + " students seated in slot " + slot + ".";
+
+  // Legend for the semesters that appear in this slot
+  var legend = document.getElementById("legend");
+  legend.innerHTML = "";
+  unique(inSlot.map(function (r) { return r.semester; })).sort().forEach(function (s) {
+    var span = document.createElement("span");
+    span.style.background = colours[s] || "#eee";
+    span.textContent = "Semester " + s;
+    legend.appendChild(span);
+  });
+
+  unique(inSlot.map(function (r) { return r.room_id; })).forEach(function (roomId) {
+    var inRoom = inSlot.filter(function (r) { return r.room_id === roomId; });
+
+    // The CSV lists seated students only, so the size of the grid
+    // comes from the highest row and column that appear.
+    var maxRow = Math.max.apply(null, inRoom.map(function (r) { return +r.row; }));
+    var maxCol = Math.max.apply(null, inRoom.map(function (r) { return +r.col; }));
+
+    var div = document.createElement("div");
+    div.className = "room";
+    div.innerHTML = "<h2>Room " + roomId + " (" + inRoom[0].department +
+                    ") - " + inRoom.length + " students</h2>";
+
+    var table = document.createElement("table");
+    for (var r = 1; r <= maxRow; r++) {
+      var tr = document.createElement("tr");
+      for (var c = 1; c <= maxCol; c++) {
+        var td = document.createElement("td");
+        var seat = inRoom.filter(function (x) { return +x.row === r && +x.col === c; })[0];
+
+        if (!seat) {
+          td.className = "empty";
+          td.textContent = "empty";
+        } else {
+          td.style.background = colours[seat.semester] || "#eee";
+          td.innerHTML = "<b>" + seat.roll_no + "</b><small>Sem " +
+                         seat.semester + "-" + seat.section + "</small>";
+          if (wanted && seat.roll_no.toUpperCase() === wanted) td.className = "found";
+        }
+        tr.appendChild(td);
+      }
+      table.appendChild(tr);
+    }
+    div.appendChild(table);
+    box.appendChild(div);
+  });
+}
+</script>
+</body>
+</html>

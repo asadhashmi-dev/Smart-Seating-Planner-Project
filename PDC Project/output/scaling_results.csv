@@ -1,0 +1,4 @@
+threads,seconds,speedup,efficiency_percent,identical
+1,1.2900,0.96,96,yes
+2,0.6640,1.87,93,yes
+4,0.4820,2.57,64,yes
